@@ -1,0 +1,10 @@
+# Textbook material and backups must never be published.
+*.csv
+!example.csv
+*.pdf
+*.jpg
+*.jpeg
+*.heic
+kotoba-backup-*
+progress.json
+node_modules
