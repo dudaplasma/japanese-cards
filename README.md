@@ -14,6 +14,6 @@ See `example.csv`. Columns: `japanese,reading,meaning,example,chapter`.
 - In Excel, save as "CSV UTF-8".
 
 ## Development
-No build step. After any change run `npm run release` so phones receive the update, then `npm test` and `node tests/e2e.cjs` (needs Playwright).
+No build step. After any change run `npm run release` so phones receive the update, then `npm test` `node tests/e2e.cjs` and `node tests/fit.cjs` (needs Playwright).
 
 Scheduling: [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs) 5.4.2, MIT license, in `vendor/`.

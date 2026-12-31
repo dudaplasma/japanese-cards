@@ -47,11 +47,12 @@ h2 { font-size: 19px; line-height: 1.3; }
 .study header { grid-area: head; display: flex; align-items: center; gap: 8px; }
 .study header .bar { flex: 1; }
 .study .face, .study .notes { background: var(--card); border-radius: 22px; padding: 20px; overflow-y: auto; }
-.study .face { grid-area: card; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; -webkit-user-select: none; user-select: none; }
+.study .face { grid-area: card; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; -webkit-user-select: none; user-select: none; container-type: inline-size; }
 .face::before, .face::after { content: ""; margin: auto; }
 .face .tag { color: var(--soft); font-size: 15px; }
-.word { font-size: clamp(40px, 13vw, 72px); line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; }
-.word.long { font-size: clamp(28px, 8vw, 44px); }
+/* --n is the word's width in characters (set in js/app.js), so any word fits the card on one line. */
+.word { --max: 64px; font-size: min(var(--max), calc((100cqi - 14px) / var(--n, 1) / 1.04)); line-height: 1.5; font-weight: 500; white-space: nowrap; }
+.word.wrap { font-size: 26px; white-space: normal; overflow-wrap: anywhere; }
 .word.glyph { font-size: clamp(96px, 34vw, 170px); line-height: 1.15; }
 .answer { font-size: 26px; font-weight: 650; line-height: 1.25; }
 .notes { display: none; }
@@ -59,7 +60,7 @@ h2 { font-size: 19px; line-height: 1.3; }
 .shown .notes { display: grid; gap: 16px; align-content: start; }
 .shown .word.glyph { font-size: 92px; }
 .study.shown { grid-template: "head" auto "scroll" minmax(0, 1fr) "bar" auto / minmax(0, 1fr); }
-.panes { grid-area: card; display: grid; min-height: 0; }
+.panes { grid-area: card; display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; min-width: 0; }
 .panes .face { grid-area: auto; }
 .shown .panes { grid-area: scroll; overflow-y: auto; gap: 12px; align-content: start; }
 .shown .face, .shown .notes { overflow: visible; }
@@ -88,13 +89,13 @@ rt { font-size: .42em; font-weight: 400; color: var(--soft); }
   .notes, .shown .notes { grid-area: notes; display: grid; gap: 20px; align-content: start; overflow-y: auto; padding: 24px; }
   .study:not(.shown) .notes { align-content: center; justify-items: center; text-align: center; background: none; border: 1px solid var(--line); }
   .empty { display: block; max-width: 22ch; }
-  .word { font-size: clamp(40px, 7vw, 72px); } .word.long { font-size: clamp(26px, 4.4vw, 40px); }
+  .word { --max: 72px; }
   .word.glyph, .shown .word.glyph { font-size: clamp(110px, 18vw, 170px); }
   .home, .settings { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
 }
 @media (max-height: 479px) {
   .face { padding: 10px 20px !important; gap: 4px !important; }
-  .word.glyph, .shown .word.glyph { font-size: 80px; } .word { font-size: 44px; line-height: 1.4; }
+  .word.glyph, .shown .word.glyph { font-size: 80px; } .word { --max: 44px; line-height: 1.4; }
 }
 
 /* Drill and check */
