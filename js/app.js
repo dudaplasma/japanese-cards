@@ -171,7 +171,7 @@ function advance() {
   if (!study.card) { backUp(); return show(finished); }
   show(studyView);
 }
-const spoken = c => (c.deck === 'vocab' ? c.reading.split(/[\/、]/)[0].replace(/[〜～~（）()]/g, '') : c.deck === 'kanji' ? C.readingOf(c.word) : /[ーッ]/.test(c.word) && c.word.length === 1 ? c.example : c.word);
+const spoken = c => (c.deck === 'vocab' ? C.spokenVocab(c) : c.deck === 'kanji' ? C.readingOf(c.word) : /[ーッ]/.test(c.word) && c.word.length === 1 ? c.example : c.word);
 function reveal() {
   if (study.shown) return;
   study.shown = true;
@@ -206,15 +206,16 @@ async function undo() {
 function leaveStudy() { backUp(); show(home); }
 function wordOf(c) {
   if (c.deck === 'katakana') return h('div', { lang: 'ja', className: `word ${c.word.length < 3 ? 'glyph' : ''}` }, c.word);
-  const text = c.deck === 'kanji' ? c.word : C.alignReading(c.word, c.reading) ?? c.word;
-  return furigana(text, { focus: c.kanji, cls: `word${C.plainText(text).length > 5 ? ' long' : ''}` });
+  const text = c.deck === 'kanji' ? c.word : C.vocabText(c, S.settings.unlocked);
+  return furigana(text, { focus: c.deck === 'kanji' && c.kanji, cls: `word${C.plainText(text).length > 5 ? ' long' : ''}` });
 }
 const note = (title, ...body) => h('div.note', null, h('h2', null, title), ...body);
 function notesOf(c) {
   const out = [];
-  if (c.example) {
-    const say = C.plainText(c.example);
-    out.push(note(c.deck === 'katakana' ? 'In a word' : 'Example', c.deck === 'katakana' ? ja('p.sentence', c.example) : h('p.sentence', null, furigana(c.example, { focus: c.kanji })),
+  if (c.example && C.isEnglishNote(c.example)) out.push(note('When to use it', h('p', null, c.example)));
+  else if (c.example) {
+    const say = C.spokenSentence(c.example);
+    out.push(note(c.deck === 'katakana' ? 'In a word' : 'Example', c.deck === 'katakana' ? ja('p.sentence', c.example) : h('p.sentence', null, furigana(c.example, { focus: c.deck === 'kanji' && c.kanji })),
       c.translation && h('p', null, c.translation), h('div.row', null, listen(say, 'Listen to example'))));
   }
   if (c.deck === 'kanji') {
@@ -238,7 +239,7 @@ function studyView() {
     h('header', null, h('button.plain', { onclick: leaveStudy }, 'Close'), h('div.bar', null, fill), h('button.plain', { onclick: undo, disabled: !study.undo }, 'Undo')),
     h('div.panes', null,
       h('section.face', { onclick: () => reveal() },
-        h('p.tag', null, `${DECKS[c.deck]}, Lesson ${c.lesson}${S.progress.has(c.id) ? '' : ' (new)'}`),
+        h('p.tag', null, `${DECKS[c.deck]}, Lesson ${c.lesson}${study.shown && c.section ? `, ${c.section}` : ''}${S.progress.has(c.id) ? '' : ' (new)'}`),
         wordOf(c),
         study.shown && [h('p.answer', null, c.meaning), c.hiragana && c.hiragana !== 'ー' && ja('p.soft', c.hiragana), listen(spoken(c))]),
       h('section.notes', null, study.shown ? notesOf(c) : h('p.empty', null, 'The example and notes appear here with the answer.'))),
@@ -355,18 +356,21 @@ function importer(result) {
   if (!result || result.error) return page('stack', 'Import vocabulary',
     result && h('section.box.notice', { role: 'alert' }, h('p', null, result.error)),
     h('section.box', null, h('p', null, 'Choose a CSV file whose first line is:'), h('p', null, 'japanese,reading,meaning,example,chapter'),
-      h('p.soft', null, 'Chapter is the Genki I lesson, 1 to 12. The file is read on this phone and isn’t uploaded.'),
+      h('p.soft', null, 'You can add two more columns: kanji and section. Chapter is the Genki I lesson, 1 to 12. The file is read on this phone and isn’t uploaded.'),
       h('p.soft', null, 'For furigana in examples, write ', ja('span', '学校[がっこう]に行[い]く'), '.'), pickCsv('Choose file', '.main')),
     S.imported.length > 0 && h('section.box', null, h('p', null, `You have ${plural(S.imported.length, 'imported card')}.`), h('button.danger', { onclick: removeImported }, 'Remove imported cards')));
   const { plan: p, problems, cards } = result, changes = p.added.length + p.updated.length;
   const byLesson = {}; cards.forEach(c => { byLesson[c.lesson] = (byLesson[c.lesson] || 0) + 1; });
+  const bySection = {}; cards.forEach(c => { if (c.section) bySection[c.section] = (bySection[c.section] || 0) + 1; });
   page('stack', 'Check before importing',
     h('section.box', null, h('h2', null, result.name), h('p', null, `${p.added.length} new, ${p.updated.length} changed, ${p.same.length} unchanged`),
       h('p.soft', null, Object.entries(byLesson).map(([l, n]) => `Lesson ${l}: ${n}`).join(', ')),
+      Object.keys(bySection).length > 0 && h('p.soft', null, Object.entries(bySection).map(([s, n]) => `${s}: ${n}`).join(', ')),
+      cards.some(c => c.kanji) && S.settings.unlocked < C.KANJI_FROM_LESSON && h('p.soft', null, `Kanji spellings stay hidden until you unlock Lesson ${C.KANJI_FROM_LESSON}.`),
       changes ? h('button.main', { onclick: () => doImport(p) }, `Import ${plural(changes, 'card')}`) : h('p.soft', null, 'There’s nothing to import.'), pickCsv('Choose another file')),
     problems.length > 0 && h('section.box', null, h('h2', null, `${plural(problems.length, 'line')} will be skipped`),
       h('ul.clean', null, problems.slice(0, 50).map(x => h('li', null, `Line ${x.line}, `, ja('span', x.word), `: ${x.why}`))), problems.length > 50 && h('p.soft', null, `And ${problems.length - 50} more.`)),
-    cards.length > 0 && h('section.box', null, h('h2', null, 'Preview'), h('ul.clean', null, cards.slice(0, 8).map(c => h('li', null, furigana(C.alignReading(c.word, c.reading) ?? c.word), ` ${c.meaning}`)))));
+    cards.length > 0 && h('section.box', null, h('h2', null, 'Preview'), h('ul.clean', null, cards.slice(0, 8).map(c => h('li', null, furigana(C.vocabText(c, S.settings.unlocked)), ` ${c.meaning}`)))));
 }
 async function doImport(p) {
   const put = [...p.added, ...p.updated], moved = [];

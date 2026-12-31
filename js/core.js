@@ -180,6 +180,21 @@ export function alignReading(word, reading) {
   return parts.map(p => (isKanji(p) ? ` ${p}[${m[i++]}]` : p)).join('').trim();
 }
 
+// Genki starts teaching kanji in Lesson 3, so the CSV's kanji spelling stays hidden until that lesson is unlocked.
+export const KANJI_FROM_LESSON = 3;
+export function vocabText(card, unlocked) {
+  const spelling = unlocked >= KANJI_FROM_LESSON && card.kanji ? alignReading(card.kanji, card.reading) : null;
+  return spelling ?? alignReading(card.word, card.reading) ?? card.word;
+}
+// The example column may hold an English usage note. That is shown as a note and not read aloud.
+export function isEnglishNote(text) {
+  const latin = (text.match(/[A-Za-z]/g) || []).length, japanese = (plainText(text).match(/[ぁ-ゖァ-ヺ\u3400-\u9fff]/g) || []).length;
+  return latin > japanese;
+}
+// Kana words are spoken as written. Spaces between words would sound like pauses.
+export const spokenVocab = c => (KANA_ONLY.test(c.word) ? c.word : c.reading).split(/[\/、]/)[0].replace(/[〜～~（）()\s]/g, '');
+export const spokenSentence = text => plainText(text).replace(/[ \u3000]+/g, '');
+
 /* ---------- CSV ---------- */
 // Excel on Windows often saves Japanese text as Shift-JIS, so fall back to that.
 export function decodeCsv(buffer) {
@@ -250,7 +265,7 @@ export function readCards(text) {
     const id = hashId(`${word}|${reading}`);
     if (seen.has(id)) return bad(`Same word as line ${seen.get(id)}.`);
     seen.set(id, line);
-    cards.push({ id, deck: 'vocab', lesson, order: i, word, reading, meaning, example });
+    cards.push({ id, deck: 'vocab', lesson, order: i, word, reading, meaning, example, kanji: get('kanji'), section: get('section') });
   });
   return { cards, problems };
 }
@@ -258,11 +273,11 @@ export function readCards(text) {
 export function planImport(existing, incoming) {
   const old = new Map(existing.map(c => [c.id, c]));
   const incomingIds = new Set(incoming.map(c => c.id));
-  const fields = ['lesson', 'word', 'reading', 'meaning', 'example'];
+  const fields = ['lesson', 'word', 'reading', 'meaning', 'example', 'kanji', 'section'];
   const res = { added: [], updated: [], same: [], renamed: [] };
   for (const c of incoming) {
     const prev = old.get(c.id);
-    if (prev) { (fields.every(f => prev[f] === c[f]) ? res.same : res.updated).push(c); continue; }
+    if (prev) { (fields.every(f => (prev[f] ?? '') === c[f]) ? res.same : res.updated).push(c); continue; }
     const match = existing.filter(o => o.word === c.word && o.lesson === c.lesson && !incomingIds.has(o.id));
     if (match.length === 1 && incoming.filter(o => o.word === c.word && o.lesson === c.lesson).length === 1) {
       res.updated.push(c); res.renamed.push([match[0].id, c.id]);
@@ -346,6 +361,6 @@ export function readBackup(text) {
     kind: b.kind, savedAt: b.savedAt, progress: b.progress, settings: s,
     day: { key: String(b.day?.key || ''), new: list(b.day?.new), reviews: list(b.day?.reviews) },
     drill: b.drill && typeof b.drill === 'object' ? b.drill : {},
-    cards: b.kind === 'full' ? b.cards.map(c => ({ ...c, deck: 'vocab' })) : null,
+    cards: b.kind === 'full' ? b.cards.map(c => ({ ...c, deck: 'vocab', kanji: String(c.kanji ?? ''), section: String(c.section ?? '') })) : null,
   };
 }

@@ -7,6 +7,8 @@ The card examples here are original. Vocabulary imported from CSV stays on the p
 ## Vocabulary CSV
 See `example.csv`. Columns: `japanese,reading,meaning,example,chapter`.
 - `chapter` is the Genki I lesson, 1 to 12.
+- Optional extra columns: `kanji` (the kanji spelling of a word written in kana, shown once Lesson 3 is unlocked) and `section`.
+- An English usage note in `example` is shown as a note and not read aloud.
 - Put quotation marks around text that contains a comma.
 - Optional furigana in examples: `学校[がっこう]に 行[い]く`. A space before a word marks where its reading starts.
 - In Excel, save as "CSV UTF-8".

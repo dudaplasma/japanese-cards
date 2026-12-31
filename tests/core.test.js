@@ -139,3 +139,14 @@ test('GitHub backup has no textbook text; full backup round-trips', () => {
 test('repository names', () => {
   assert.equal(parseRepo('https://github.com/me/cards.git'), 'me/cards'); assert.equal(parseRepo('me/cards'), 'me/cards'); assert.equal(parseRepo('cards'), null);
 });
+test('kanji column stays hidden until Lesson 3, and English examples are notes', () => {
+  const [c, k] = C.readCards('japanese,reading,meaning,example,chapter,kanji,section\nおちゃ,おちゃ,tea,Casual: ちゃ,L01,お茶,drinks\nケーキ,けえき,cake,ケーキ です。,L01,,food').cards;
+  assert.deepEqual([c.kanji, c.section, c.lesson], ['お茶', 'drinks', 1]);
+  assert.equal(C.vocabText(c, 2), 'おちゃ'); assert.deepEqual(C.parseFurigana(C.vocabText(c, 3)), [{ t: 'お' }, { t: '茶', r: 'ちゃ' }]);
+  assert.equal(C.vocabText({ ...c, kanji: "食べる" }, 3), "おちゃ");
+  assert.ok(C.isEnglishNote(c.example)); assert.ok(!C.isEnglishNote(k.example));
+  assert.equal(C.spokenVocab(k), 'ケーキ'); assert.equal(C.spokenSentence(k.example), 'ケーキです。');
+  const { kanji, section, ...old } = k;
+  assert.equal(C.planImport([old], [k]).updated.length, 1);
+  assert.equal(C.planImport([old], [{ ...k, section: '' }]).same.length, 1);
+});
