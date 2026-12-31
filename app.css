@@ -108,7 +108,7 @@ rt { font-size: .42em; font-weight: 400; color: var(--soft); }
 .options button.right { border-color: var(--good); color: var(--good); border-width: 2px; opacity: 1; }
 .options button.wrong { border-color: var(--again); color: var(--again); border-width: 2px; opacity: 1; }
 .compare { display: grid; gap: 10px; text-align: left; }
-.compare div { display: grid; grid-template-columns: 56px 1fr; gap: 10px; align-items: center; }
+.compare div { display: grid; grid-template-columns: minmax(56px, auto) 1fr; gap: 10px; align-items: center; }
 .compare b { font-size: 46px; line-height: 1; font-weight: 500; }
 
 label.field { display: grid; gap: 6px; }

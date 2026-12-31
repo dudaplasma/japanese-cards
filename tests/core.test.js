@@ -117,19 +117,21 @@ test('re-import keeps ids, and a corrected reading carries progress over', () =>
   assert.equal(two.added.length, 1);
 });
 test('kana test: 10 different kana, both scripts, every kind of mark', () => {
-  assert.equal(C.KANA.length, 142 - 3); assert.equal(new Set(C.KANA.map(k => k.char)).size, C.KANA.length);
+  assert.equal(C.KANA.length, 142 - 3 + 66); assert.equal(new Set(C.KANA.map(k => k.char)).size, C.KANA.length);
   const seen = new Set();
   for (let i = 0; i < 2000; i++) {
     const t = C.makeKanaTest(); t.forEach(k => seen.add(k.char));
     assert.equal(new Set(t.map(k => k.char)).size, 10);
     for (const s of ['hiragana', 'katakana']) assert.ok(t.filter(k => k.script === s).length >= 4);
-    assert.equal(t.filter(k => k.mark === 'dakuten').length, 3); assert.equal(t.filter(k => k.mark === 'handakuten').length, 1);
+    assert.equal(t.filter(k => k.mark === 'dakuten').length, 2); assert.equal(t.filter(k => k.mark === 'handakuten').length, 1); assert.equal(t.filter(k => k.mark === 'combo').length, 2);
   }
   assert.equal(seen.size, C.KANA.length);
   for (const k of C.KANA) for (let i = 0; i < 10; i++) {
     const o = C.kanaOptions(k.char);
     assert.equal(new Set(o.map(x => x.romaji)).size, 4); assert.equal(o.filter(x => x.char === k.char).length, 1);
   }
+  assert.deepEqual(['しゃ', 'ジュ', 'ぴょ', 'チャ'].map(c => C.KANA.find(k => k.char === c).romaji), ['sha', 'ju', 'pyo', 'cha']);
+  assert.ok(C.kanaOptions('きゃ').every(o => o.char.length === 2)); assert.ok(C.kanaOptions('き').every(o => o.char.length === 1));
   assert.ok(C.kanaOptions('シ').some(o => o.char === 'ツ')); assert.ok(C.kanaOptions('ぱ').some(o => o.char === 'ば'));
 });
 test('kana test: a miss comes back three questions later, and shows up more in later tests', () => {

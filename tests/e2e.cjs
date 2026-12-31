@@ -39,7 +39,7 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
   await tap('Continue'); for (let i = 0; i < 60 && !(await p.getByText('Done for today').isVisible()); i++) { await tap('Show answer'); await p.getByRole('button', { name: /^(Good)/ }).click(); await p.waitForTimeout(15); }
   await p.getByText('Done for today').waitFor(); await tap('Finish'); await p.getByText('everything for today').waitFor(); await shot('done-closed'); await ctx.setOffline(false);
   // kana test: miss one, see the comparison, finish
-  await tap('Start test'); await shot('kana'); let missed = false, steps = 0;
+  await tap('Start test'); await shot('kana'); assert.ok(await p.evaluate(() => { const g = document.querySelector('.glyph'), old = g.textContent; g.textContent = 'ミョ'; const r = document.createRange(); r.selectNodeContents(g); const x = r.getBoundingClientRect(), b = g.parentElement.getBoundingClientRect(); const ok = x.left >= b.left && x.right <= b.right && r.getClientRects().length === 1; g.textContent = old; return ok; }), 'combinations fit'); let missed = false, steps = 0;
   while (!(await p.getByRole('button', { name: 'Test again' }).isVisible()) && steps++ < 30) {
     const q = await p.evaluate(async () => { const { KANA } = await import('./js/core.js'); return KANA.find(k => k.char === document.querySelector('.glyph').textContent).romaji; });
     if (!missed) { missed = true; await p.locator('.options button').filter({ hasNotText: new RegExp(`^${q}$`) }).first().click(); await shot('kana-wrong'); await tap('Next'); }

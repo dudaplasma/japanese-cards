@@ -127,7 +127,7 @@ function home() {
           ready && L < C.LAST_LESSON && h('button.main', { onclick: () => unlock(L + 1) }, `Unlock Lesson ${L + 1}`)),
         h('section.box', null,
           h('h2', null, 'Kana test'),
-          h('p.soft', null, '10 random hiragana and katakana, including dakuten and handakuten. It doesn’t use up today’s cards.'),
+          h('p.soft', null, '10 random hiragana and katakana, including dakuten, handakuten and combinations like きゃ. It doesn’t use up today’s cards.'),
           h('button', { onclick: startTest }, 'Start test'),
           !S.meta.checkDone && h('button', { onclick: () => startCheck() }, 'Check which katakana I know'))))));
 }

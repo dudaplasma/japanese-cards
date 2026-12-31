@@ -300,21 +300,25 @@ export function shuffle(list, rng = Math.random) {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
-const markOf = char => { const m = char.normalize('NFD')[1]; return m === '\u3099' ? 'dakuten' : m === '\u309a' ? 'handakuten' : 'plain'; };
-// All the basic hiragana and katakana. ヲ, ヂ and ヅ are left out because they are almost never used.
+const markOf = char => { if (char.length > 1) return 'combo'; const m = char.normalize('NFD')[1]; return m === '\u3099' ? 'dakuten' : m === '\u309a' ? 'handakuten' : 'plain'; };
+const toKatakana = s => s.replace(/[ぁ-ゖ]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60));
+const COMBOS = Object.entries({ き: 'ky', し: 'sh', ち: 'ch', に: 'ny', ひ: 'hy', み: 'my', り: 'ry', ぎ: 'gy', じ: 'j', び: 'by', ぴ: 'py' })
+  .flatMap(([k, r]) => [['ゃ', 'a'], ['ゅ', 'u'], ['ょ', 'o']].flatMap(([y, v]) => [
+    { char: k + y, romaji: r + v, script: 'hiragana' }, { char: toKatakana(k + y), romaji: r + v, script: 'katakana' }]));
+// All the basic hiragana and katakana, and the combinations with small ya, yu and yo. ヲ, ヂ and ヅ are left out because they are almost never used.
 export const KANA = [
   ...KATAKANA.filter(c => c.core).flatMap(c => [
     { char: c.hiragana, romaji: c.meaning, script: 'hiragana' }, { char: c.word, romaji: c.meaning, script: 'katakana' }]),
-  { char: 'を', romaji: 'wo', script: 'hiragana' }, { char: 'ぢ', romaji: 'ji', script: 'hiragana' }, { char: 'づ', romaji: 'zu', script: 'hiragana' },
+  { char: 'を', romaji: 'wo', script: 'hiragana' }, { char: 'ぢ', romaji: 'ji', script: 'hiragana' }, { char: 'づ', romaji: 'zu', script: 'hiragana' }, ...COMBOS,
 ].map(k => ({ ...k, mark: markOf(k.char) }));
 const kanaByChar = new Map(KANA.map(k => [k.char, k]));
 
 export const TEST_LENGTH = 10;
-// 10 random kana. Every test has both scripts, dakuten and handakuten. Ones missed lately are more likely.
+// 10 random kana. Every test has both scripts, dakuten, handakuten and combinations. Ones missed lately are more likely.
 export function makeKanaTest(stats = {}, rng = Math.random) {
   const H = 'hiragana', K = 'katakana', any = () => (rng() < 0.5 ? H : K);
-  const slots = [[H, 'plain'], [H, 'plain'], [H, 'plain'], [K, 'plain'], [K, 'plain'], [K, 'plain'],
-    [H, 'dakuten'], [K, 'dakuten'], [any(), 'dakuten'], [any(), 'handakuten']];
+  const slots = [[H, 'plain'], [H, 'plain'], [K, 'plain'], [K, 'plain'], [any(), 'plain'],
+    [H, 'dakuten'], [K, 'dakuten'], [any(), 'handakuten'], [H, 'combo'], [K, 'combo']];
   const used = new Set();
   return shuffle(slots.map(([script, mark]) => {
     const pool = KANA.filter(k => k.script === script && k.mark === mark && !used.has(k.char));
@@ -328,7 +332,7 @@ export function makeKanaTest(stats = {}, rng = Math.random) {
 // Four answers. Wrong ones are kana that are easy to confuse: lookalikes and the same kana with other marks.
 export function kanaOptions(char, rng = Math.random) {
   const k = kanaByChar.get(char), base = c => c.normalize('NFD')[0];
-  const same = shuffle(KANA.filter(o => o.script === k.script), rng);
+  const same = shuffle(KANA.filter(o => o.script === k.script && o.char.length === char.length), rng);
   const alike = LOOKALIKES.filter(g => g.includes(base(char))).join('');
   const ranked = [...same.filter(o => alike.includes(base(o.char)) && o.mark === k.mark).slice(0, 2), ...same.filter(o => base(o.char) === base(char)), ...same];
   const out = new Map([[k.romaji, k]]);
