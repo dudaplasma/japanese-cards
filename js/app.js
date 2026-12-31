@@ -431,7 +431,7 @@ async function resolveConflict() {
   } catch (e) { toast(e.message); }
 }
 async function exportFile() {
-  const name = `kotoba-backup-${C.dayKey(Date.now())}.json`;
+  const name = `tsushi-backup-${C.dayKey(Date.now())}.json`;
   const file = new File([backupText(true)], name, { type: 'application/json' });
   try {
     if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
@@ -467,7 +467,7 @@ function settings() {
   const toggle = (key, label) => h('label.switch', null, label, h('input', { type: 'checkbox', checked: S.settings[key], onchange: e => setSettings({ [key]: e.target.checked }) }));
   const focus = h('select', { onchange: e => setSettings({ focus: e.target.value }) },
     [['auto', 'Automatic'], ['katakana', 'Mostly katakana'], ['vocab', 'Mostly vocabulary'], ['kanji', 'Mostly kanji']].map(([v, t]) => h('option', { value: v, selected: S.settings.focus === v }, t)));
-  const repo = h('input', { type: 'text', placeholder: 'username/japanese-cards-backup', autocapitalize: 'off', autocomplete: 'off', spellcheck: false });
+  const repo = h('input', { type: 'text', placeholder: 'username/tsushi-backup', autocapitalize: 'off', autocomplete: 'off', spellcheck: false });
   const key = h('input', { type: 'password', autocomplete: 'off' });
   const online = S.github ? h('section.box', null, h('h2', null, 'GitHub backup'), h('p', null, S.github.repo),
     h('p.soft', null, backupState === 'conflict' ? 'GitHub has a different backup.' : backupState === 'saving' ? 'Saving…' : backupState || (S.meta.cloudBackup ? `Last saved ${new Date(S.meta.cloudBackup).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : 'Not saved yet')),

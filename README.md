@@ -1,4 +1,4 @@
-# Kotoba
+# Tsushi
 
 Offline Japanese flashcards for the iPhone Home Screen: katakana, Genki-ordered kanji and your own vocabulary, scheduled with FSRS.
 

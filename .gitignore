@@ -5,6 +5,6 @@
 *.jpg
 *.jpeg
 *.heic
-kotoba-backup-*
+*-backup-*.json
 progress.json
 node_modules
