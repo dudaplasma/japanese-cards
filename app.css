@@ -93,7 +93,14 @@ rt { font-size: .42em; font-weight: 400; color: var(--soft); }
   .empty { display: block; max-width: 22ch; }
   .word { --max: 72px; }
   .word.glyph, .shown .word.glyph { font-size: clamp(110px, 18vw, 170px); }
-  .home, .settings { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+  .settings, .lessons { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+  .lessons { align-items: stretch; } .lessons > p { grid-column: 1 / -1; }
+}
+/* Open and held upright: the card above its notes, with the buttons across the full width. */
+@media (min-width: 600px) and (min-height: 480px) and (max-aspect-ratio: 1/1) {
+  .study, .study.shown { grid-template: "head" auto "card" minmax(0, 3fr) "notes" minmax(0, 2fr) "bar" auto / minmax(0, 1fr); }
+  .word { --max: 96px; } .word.glyph { font-size: 190px; } .shown .word.glyph { font-size: 135px; }
+  .answer { font-size: 32px; } .sentence { font-size: 27px; }
 }
 @media (max-height: 479px) {
   .face { padding: 10px 20px !important; gap: 4px !important; }
@@ -102,8 +109,32 @@ rt { font-size: .42em; font-weight: 400; color: var(--soft); }
   .word:has(.line) { font-size: min(var(--max), calc((100cqi - 14px) / var(--one) / 1.04)); } .word .line { display: inline; }
 }
 
+/* Home. Closed: today, two small practice tiles, then the lesson. Open: two columns, everything in view. */
+.home { display: grid; gap: 14px; align-items: start; grid-template-columns: minmax(0, 1fr); }
+.lesson { order: 1; }
+.practice { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.practice .box { padding: 14px; text-align: center; } .practice p { display: none; } .practice button { padding-inline: 4px; }
+@media (min-width: 600px) and (min-height: 480px) {
+  .home { grid-template: "now practice" auto "lesson practice" 1fr / minmax(0, 1fr) minmax(0, 1fr); }
+  .home > .stack { grid-area: now; } .lesson { grid-area: lesson; } .practice { grid-area: practice; grid-template-columns: 1fr; }
+  .practice .box { padding: 18px; text-align: left; } .practice p { display: block; }
+}
+
 /* Kana test and katakana check */
 .quiz { max-width: 560px; margin: 0 auto; }
+.test, .answers { display: grid; gap: 14px; align-content: start; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 600px) and (min-height: 480px) {
+  /* Fills the open screen: character beside the answers, or above them when held upright. */
+  .page:has(.test) { height: 100vh; height: 100dvh; max-width: none; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+  .quiz.test { width: 100%; max-width: none; }
+  .ask { container-type: inline-size; } .ask .word.glyph { font-size: min(210px, 42cqi); }
+  .test { grid-template: "bar bar" auto "ask answers" minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); align-content: stretch; }
+  .test > .bar { grid-area: bar; } .ask { grid-area: ask; align-content: center; } .answers { grid-area: answers; align-content: center; overflow-y: auto; }
+  .test .options button { min-height: 92px; font-size: 28px; }
+}
+@media (min-width: 600px) and (min-height: 480px) and (max-aspect-ratio: 1/1) {
+  .test { grid-template: "bar" auto "ask" minmax(0, 1fr) "answers" auto / minmax(0, 1fr); }
+}
 .options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .options button { min-height: 72px; font-size: 24px; }
 .options button.right { border-color: var(--good); color: var(--good); border-width: 2px; opacity: 1; }

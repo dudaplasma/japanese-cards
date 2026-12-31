@@ -122,17 +122,18 @@ function home() {
           h('button', { onclick: () => (backupState === 'conflict' ? resolveConflict() : backUp().then(home)) }, backupState === 'conflict' ? 'Choose what to keep' : 'Try again')),
         orphans > 0 && h('section.box.notice', null, h('p', null, `Import your CSV to reconnect ${plural(orphans, 'textbook card')} with your saved progress.`), h('button', { onclick: () => show(importer) }, 'Import CSV')),
         S.progress.size > 0 && now - lastBackup > 14 * DAY && h('section.box.notice', null, h('p', null, 'It’s been two weeks since your last backup.'), h('button', { onclick: () => show(settings) }, 'Back up'))),
-      h('div.stack', null,
+      h('div.lesson', null,
         h('section.box', null,
           h('div.row.spread', null, h('h2', null, `Lesson ${L}`), h('button.plain', { onclick: () => show(lessons) }, 'All lessons')),
           cur ? deckBars(cur) : h('p.soft', null, 'No cards yet. Import this lesson’s vocabulary to fill it.'),
           !S.imported.some(c => c.lesson === L) && cur && h('button', { onclick: () => show(importer) }, 'Import vocabulary'),
-          ready && L < C.LAST_LESSON && h('button.main', { onclick: () => unlock(L + 1) }, `Unlock Lesson ${L + 1}`)),
+          !S.meta.checkDone && h('button', { onclick: () => startCheck() }, 'Check which katakana I know'),
+          ready && L < C.LAST_LESSON && h('button.main', { onclick: () => unlock(L + 1) }, `Unlock Lesson ${L + 1}`))),
+      h('div.practice', null,
         h('section.box', null,
           h('h2', null, 'Kana test'),
-          h('p.soft', null, '10 random hiragana and katakana, including dakuten, handakuten and combinations like きゃ. It doesn’t use up today’s cards.'),
-          h('button', { onclick: startTest }, 'Start test'),
-          !S.meta.checkDone && h('button', { onclick: () => startCheck() }, 'Check which katakana I know')),
+          h('p.soft', null, '10 random hiragana and katakana, including dakuten, handakuten and combinations like き\u2060ゃ. It doesn’t use up today’s cards.'),
+          h('button', { onclick: startTest }, 'Start test')),
         h('section.box', null,
           h('h2', null, 'Write'),
           h('p.soft', null, 'Practice writing kana, stroke by stroke, for as long as you like. It doesn’t use up today’s cards.'),
@@ -151,7 +152,7 @@ async function unlock(n) {
 }
 function lessons() {
   const stats = C.lessonStats(S.cards, S.progress), L = S.settings.unlocked;
-  page('stack', 'Lessons', Array.from({ length: C.LAST_LESSON }, (_, i) => i + 1).map(n => {
+  page('lessons.stack', 'Lessons', Array.from({ length: C.LAST_LESSON }, (_, i) => i + 1).map(n => {
     const s = stats.get(n), kanji = KANJI.filter(k => k.lesson === n).map(k => k.kanji).join(' ');
     return h('section', { className: `box${n === L ? ' current' : ''}` },
       h('div.row.spread', null, h('h2', null, `Lesson ${n}`), h('span.soft.small', null, n <= L ? 'Unlocked' : 'Locked')),
@@ -289,12 +290,12 @@ function testView() {
   }
   const fill = h('i.w'); fill.style.width = `${((total - test.queue.length) / total) * 100}%`;
   const picked = test.picked, wrong = picked && picked.char !== q.char;
-  page('quiz.stack', 'Kana test', h('div.bar', null, fill),
-    h('section.box', null, h('div', { className: 'word glyph', lang: 'ja', style: 'text-align:center' }, q.char),
-      h('div.options', null, test.options.map(o =>
-        h('button', { className: picked ? (o.char === q.char ? 'right' : o === picked ? 'wrong' : '') : '', disabled: !!picked, onclick: () => pick(o) }, o.romaji)))),
+  page('quiz.test', 'Kana test', h('div.bar', null, fill),
+    h('section.box.ask', null, h('div', { className: 'word glyph', lang: 'ja', style: 'text-align:center' }, q.char)),
+    h('div.answers', null, h('div.options', null, test.options.map(o =>
+        h('button', { className: picked ? (o.char === q.char ? 'right' : o === picked ? 'wrong' : '') : '', disabled: !!picked, onclick: () => pick(o) }, o.romaji))),
     wrong && h('section.box', { role: 'status' }, h('div.compare', null, [q, picked].map(k => h('div', null, ja('b', k.char), h('span', null, TIPS[k.char] || k.romaji)))),
-      h('button.main', { onclick: nextQuestion }, 'Next')));
+      h('button.main', { onclick: nextQuestion }, 'Next'))));
   if (wrong) document.querySelector('.compare').parentElement.scrollIntoView({ block: 'nearest' });
 }
 function pick(option) {
