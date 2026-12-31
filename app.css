@@ -52,6 +52,7 @@ h2 { font-size: 19px; line-height: 1.3; }
 .face .tag { color: var(--soft); font-size: 15px; }
 /* --n is the word's width in characters (set in js/app.js), so any word fits the card on one line. */
 .word { --max: 64px; font-size: min(var(--max), calc((100cqi - 14px) / var(--n, 1) / 1.04)); line-height: 1.5; font-weight: 500; white-space: nowrap; }
+.word .line { display: block; line-height: 1.3; }
 .word.wrap { font-size: 26px; white-space: normal; overflow-wrap: anywhere; }
 .word.glyph { font-size: clamp(96px, 34vw, 170px); line-height: 1.15; }
 .answer { font-size: 26px; font-weight: 650; line-height: 1.25; }
@@ -96,6 +97,8 @@ rt { font-size: .42em; font-weight: 400; color: var(--soft); }
 @media (max-height: 479px) {
   .face { padding: 10px 20px !important; gap: 4px !important; }
   .word.glyph, .shown .word.glyph { font-size: 80px; } .word { --max: 44px; line-height: 1.4; }
+  /* Short, wide screens have room for one line but not two. */
+  .word:has(.line) { font-size: min(var(--max), calc((100cqi - 14px) / var(--one) / 1.04)); } .word .line { display: inline; }
 }
 
 /* Drill and check */

@@ -207,9 +207,15 @@ function leaveStudy() { backUp(); show(home); }
 function wordOf(c) {
   if (c.deck === 'katakana') return h('div', { lang: 'ja', className: `word ${c.word.length < 3 ? 'glyph' : ''}` }, c.word);
   const text = c.deck === 'kanji' ? c.word : C.vocabText(c, S.settings.unlocked);
-  const n = C.textWidth(text);
+  const n = C.textWidth(text), lines = C.phraseLines(text);
   const el = furigana(text, { focus: c.deck === 'kanji' && c.kanji, cls: `word${n > 13 ? ' wrap' : ''}` });
-  el.style.setProperty('--n', n);
+  if (lines.length > 1) {
+    const halves = lines.map(l => furigana(l, { tap: false }));
+    halves.forEach(x => { x.className = 'line'; });
+    el.replaceChildren(...halves);
+  }
+  el.style.setProperty('--one', n);
+  el.style.setProperty('--n', Math.max(...lines.map(C.textWidth)));
   return el;
 }
 const note = (title, ...body) => h('div.note', null, h('h2', null, title), ...body);

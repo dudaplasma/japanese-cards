@@ -168,6 +168,12 @@ export const plainText = text => parseFurigana(text).map(s => s.t).join('');
 export const readingOf = text => parseFurigana(text).map(s => s.r || s.t).join('');
 // Width in characters. A long reading can be wider than its kanji (furigana is .42 of the size).
 export const textWidth = text => parseFurigana(text).reduce((n, s) => n + Math.max([...s.t].length, s.r ? s.r.length * 0.42 : 0), 0);
+// Long set phrases read better, and larger, as two lines: おはよう / ございます
+const ENDING = /^(.+?)[ \u3000]?((?:ござい(?:ます|ました)|お[ \u3000]?(?:ねが|願\[ねが\])いします|(?:で|ま)した|なさい|ください))$/;
+export function phraseLines(text) {
+  const m = textWidth(text) > 7 && text.match(ENDING);
+  return m ? [m[1], m[2]] : [text];
+}
 export const toHiragana = s => s.replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
 
 // Puts a whole-word reading over the kanji only: 食べる + たべる -> 食[た]べる

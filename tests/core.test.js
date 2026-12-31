@@ -136,6 +136,12 @@ test('GitHub backup has no textbook text; full backup round-trips', () => {
   assert.deepEqual(back.cards, imported); assert.deepEqual(back.progress, [...progress.values()]);
   assert.throws(() => C.readBackup('{}')); assert.throws(() => C.readBackup(online.replace(/"due":\d+/, '"due":null')));
 });
+test('long set phrases split at the natural break', () => {
+  assert.deepEqual(C.phraseLines('おはようございます'), ['おはよう', 'ございます']);
+  assert.deepEqual(C.phraseLines('よろしくおねがいします'), ['よろしく', 'おねがいします']);
+  assert.deepEqual(C.phraseLines(C.alignReading('よろしくお願いします', 'よろしくおねがいします')).map(C.plainText), ['よろしく', 'お願いします']);
+  for (const w of ['おはよう', 'おやすみなさい', 'コンピューター', 'あいうえおかきくけこ']) assert.deepEqual(C.phraseLines(w), [w]);
+});
 test('repository names', () => {
   assert.equal(parseRepo('https://github.com/me/cards.git'), 'me/cards'); assert.equal(parseRepo('me/cards'), 'me/cards'); assert.equal(parseRepo('cards'), null);
 });
