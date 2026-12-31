@@ -353,9 +353,9 @@ export function updateKanaStats(stats, char, right) {
 
 /* ---------- backups ---------- */
 // `full` adds the textbook cards. Only use it for a file that stays with the user.
-export function makeBackup({ progress, day, drill, settings, imported }, { full, device, now }) {
+export function makeBackup({ progress, day, drill, settings, imported, write }, { full, device, now }) {
   const b = { app: 'japanese-cards', version: 1, kind: full ? 'full' : 'progress', savedAt: new Date(now).toISOString(), device,
-    progress: [...progress.values()], day, drill, settings };
+    progress: [...progress.values()], day, drill, settings, write };
   if (full) b.cards = imported;
   return b;
 }
@@ -378,6 +378,7 @@ export function readBackup(text) {
     kind: b.kind, savedAt: b.savedAt, progress: b.progress, settings: s,
     day: { key: String(b.day?.key || ''), new: list(b.day?.new), reviews: list(b.day?.reviews) },
     drill: b.drill && typeof b.drill === 'object' ? b.drill : {},
+    write: b.write || null, // absent in backups made before Write mode; checked by cleanWrite()
     cards: b.kind === 'full' ? b.cards.map(c => ({ ...c, deck: 'vocab', kanji: String(c.kanji ?? ''), section: String(c.section ?? '') })) : null,
   };
 }

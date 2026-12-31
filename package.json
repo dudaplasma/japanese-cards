@@ -1,1 +1,1 @@
-{"name":"tsushi","private":true,"type":"module","scripts":{"test":"node --test tests/core.test.js","release":"node tools/release.mjs"}}
+{"name":"tsushi","private":true,"type":"module","scripts":{"test":"node --test tests/core.test.js tests/write.test.js","release":"node tools/release.mjs"}}

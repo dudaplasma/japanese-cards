@@ -14,6 +14,8 @@ See `example.csv`. Columns: `japanese,reading,meaning,example,chapter`.
 - In Excel, save as "CSV UTF-8".
 
 ## Development
-No build step. After any change run `npm run release` so phones receive the update, then `npm test` `node tests/e2e.cjs` and `node tests/fit.cjs` (needs Playwright).
+No build step. After any change run `npm run release` so phones receive the update, then `npm test` `node tests/e2e.cjs`, `node tests/write-e2e.cjs` and `node tests/fit.cjs` (needs Playwright).
+
+Stroke data: [KanjiVG](https://kanjivg.tagaini.net), copyright Ulrich Apel, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). `data/strokes.js` is an adaptation under the same licence, made by `tools/strokes.mjs`. To add kanji, add characters there and items in `js/write.js`.
 
 Scheduling: [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs) 5.4.2, MIT license, in `vendor/`.

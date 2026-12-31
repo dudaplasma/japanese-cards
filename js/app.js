@@ -4,6 +4,8 @@ import * as gh from './github.js';
 import { speak, stop, japaneseVoice } from './speech.js';
 import { KATAKANA, TIPS } from '../data/katakana.js';
 import { KANJI } from '../data/kanji.js';
+import { createWrite } from './writeview.js';
+import { cleanWrite, DEFAULT_PREFS } from './write.js';
 
 const { Rating } = C;
 const root = document.getElementById('app');
@@ -19,7 +21,7 @@ function applyTheme(name) {
 try { applyTheme(localStorage.getItem('theme')); } catch { /* the saved setting is applied once loaded */ }
 
 const S = { cards: [], imported: [], progress: new Map(), day: C.emptyDay(Date.now()), settings: { ...C.DEFAULT_SETTINGS },
-  drill: {}, github: null, meta: {}, device: '' };
+  drill: {}, write: { prefs: DEFAULT_PREFS, chars: {} }, github: null, meta: {}, device: '' };
 let waiting = null;      // an app update that is ready to install
 let backupState = '';    // '', 'saving', 'conflict' or an error message
 
@@ -60,9 +62,10 @@ function show(fn, ...args) {
   fn(...args);
   window.scrollTo(0, 0);
 }
-function page(cls, title, ...body) {
+const page = (...args) => pageTo(() => show(home), ...args);
+function pageTo(back, cls, title, ...body) {
   root.replaceChildren(h('main.page', null,
-    h('div.top', null, h('h1', null, title), h('button.plain', { onclick: () => show(home) }, 'Done')), h(`div.${cls}`, null, ...body)));
+    h('div.top', null, h('h1', null, title), h('button.plain', { onclick: back }, 'Done')), h(`div.${cls}`, null, ...body)));
 }
 const persist = async what => {
   try { await db.save(what); return true; }
@@ -129,7 +132,11 @@ function home() {
           h('h2', null, 'Kana test'),
           h('p.soft', null, '10 random hiragana and katakana, including dakuten, handakuten and combinations like きゃ. It doesn’t use up today’s cards.'),
           h('button', { onclick: startTest }, 'Start test'),
-          !S.meta.checkDone && h('button', { onclick: () => startCheck() }, 'Check which katakana I know'))))));
+          !S.meta.checkDone && h('button', { onclick: () => startCheck() }, 'Check which katakana I know')),
+        h('section.box', null,
+          h('h2', null, 'Write'),
+          h('p.soft', null, 'Practice writing kana, stroke by stroke, for as long as you like. It doesn’t use up today’s cards.'),
+          h('button', { onclick: () => write.start() }, 'Start writing'))))));
 }
 function deckBars(s) {
   return Object.keys(DECKS).filter(d => s.decks[d]).map(d => {
@@ -309,6 +316,10 @@ function nextQuestion() {
   show(testView);
 }
 
+/* ---------- write ---------- */
+const write = createWrite({ h, ja, S, root, show, home, pageTo, toast, speak, kanaSound, backUp: () => backUp(), today: () => C.dayKey(Date.now()),
+  save: next => { S.write = next; S.meta = { ...S.meta, dirty: true }; persist({ kv: { write: S.write, meta: S.meta } }); } });
+
 /* ---------- katakana check ---------- */
 let check;
 function startCheck() {
@@ -414,11 +425,12 @@ function backUp(opts = {}) {
   })());
 }
 async function applyBackup(b, meta) {
+  const written = cleanWrite(b.write) || S.write; // older backups have no writing progress, so keep what's here
   const m = { ...S.meta, ...meta, started: S.meta.started || Date.now(), checkDone: S.meta.checkDone || b.progress.length > 0 };
-  if (!await persist({ clearProgress: true, progress: b.progress, ...(b.cards ? { clearCards: true, cards: b.cards } : {}), kv: { day: b.day, settings: b.settings, drill: b.drill, meta: m } })) return false;
+  if (!await persist({ clearProgress: true, progress: b.progress, ...(b.cards ? { clearCards: true, cards: b.cards } : {}), kv: { day: b.day, settings: b.settings, drill: b.drill, write: written, meta: m } })) return false;
   S.progress = new Map(b.progress.map(p => [p.id, p]));
   if (b.cards) S.imported = b.cards;
-  Object.assign(S, { day: b.day, settings: b.settings, drill: b.drill, meta: m }); rebuildCards(); applyTheme(S.settings.theme);
+  Object.assign(S, { day: b.day, settings: b.settings, drill: b.drill, write: written, meta: m }); rebuildCards(); applyTheme(S.settings.theme);
   return true;
 }
 const describe = b => `It was saved ${new Date(b.savedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} and has progress on ${plural(b.progress.length, 'card')}. This phone has ${S.progress.size}.`;
@@ -506,7 +518,8 @@ function settings() {
       h('section.box', null, h('h2', null, 'Cards'), h('button', { onclick: () => show(importer) }, 'Import vocabulary (CSV)'), h('button', { onclick: () => show(lessons) }, 'Lessons'), h('button', { onclick: startCheck }, 'Katakana check')),
       h('section.box', null, h('h2', null, 'Japanese voice'), listen('こんにちは。日本語の声です。', 'Test voice'),
         h('p.soft.small', null, `${japaneseVoice() ? `Using ${japaneseVoice().name}.` : 'The phone hasn’t listed a Japanese voice, but it may still speak.'} If it’s silent, turn off silent mode and turn up the volume.`)),
-      h('section.box', null, h('h2', null, 'About'), h('p.soft.small', null, 'Card examples were written for this app. It isn’t affiliated with Genki. Scheduling uses ts-fsrs (MIT license).'))));
+      h('section.box', null, h('h2', null, 'About'), h('p.soft.small', null, 'Card examples were written for this app. It isn’t affiliated with Genki. Scheduling uses ts-fsrs (MIT license).'),
+        h('p.soft.small', null, 'Stroke data is from ', h('a', { href: 'https://kanjivg.tagaini.net', target: '_blank', rel: 'noopener' }, 'KanjiVG'), ', © Ulrich Apel, adapted under ', h('a', { href: 'https://creativecommons.org/licenses/by-sa/3.0/', target: '_blank', rel: 'noopener' }, 'CC BY-SA 3.0'), '.'))));
 }
 
 /* ---------- start ---------- */
@@ -516,7 +529,7 @@ async function start() {
     S.imported = d.cards; S.progress = new Map(d.progress.map(p => [p.id, p]));
     if (d.kv.day) S.day = d.kv.day;
     S.settings = { ...C.DEFAULT_SETTINGS, ...d.kv.settings };
-    S.drill = d.kv.drill || {}; S.github = d.kv.github || null; S.meta = d.kv.meta || {}; S.device = d.kv.device || '';
+    S.drill = d.kv.drill || {}; S.write = cleanWrite(d.kv.write) || S.write; S.github = d.kv.github || null; S.meta = d.kv.meta || {}; S.device = d.kv.device || '';
     if (!S.device) { S.device = crypto.randomUUID(); await db.save({ kv: { device: S.device } }); }
   } catch (e) {
     console.error(e);
