@@ -38,14 +38,14 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
   await p.evaluate(() => navigator.serviceWorker.ready); await p.reload(); await ctx.setOffline(true); srv.closeAllConnections(); await p.reload(); await p.getByText('4 new').waitFor();
   await tap('Continue'); for (let i = 0; i < 60 && !(await p.getByText('Done for today').isVisible()); i++) { await tap('Show answer'); await p.getByRole('button', { name: /^(Good)/ }).click(); await p.waitForTimeout(15); }
   await p.getByText('Done for today').waitFor(); await tap('Finish'); await p.getByText('everything for today').waitFor(); await shot('done-closed'); await ctx.setOffline(false);
-  // drill: miss one, see the comparison, finish
-  await tap('All six'); let missed = false, steps = 0;
-  while (!(await p.getByText('Drill finished').isVisible()) && steps++ < 60) {
-    const q = await p.evaluate(() => { const R = { シ: 'shi', ツ: 'tsu', ソ: 'so', ン: 'n', ク: 'ku', ケ: 'ke' }; const g = document.querySelector('.glyph'); if (g) return R[g.textContent]; const r = document.querySelector('.answer').textContent.match(/“(.+)”/)[1]; return Object.keys(R).find(k => R[k] === r); });
-    if (!missed) { missed = true; await p.locator('.options button').filter({ hasNotText: new RegExp(`^${q}$`) }).first().click(); await shot('drill-wrong'); await tap('Next'); }
+  // kana test: miss one, see the comparison, finish
+  await tap('Start test'); await shot('kana'); let missed = false, steps = 0;
+  while (!(await p.getByRole('button', { name: 'Test again' }).isVisible()) && steps++ < 30) {
+    const q = await p.evaluate(async () => { const { KANA } = await import('./js/core.js'); return KANA.find(k => k.char === document.querySelector('.glyph').textContent).romaji; });
+    if (!missed) { missed = true; await p.locator('.options button').filter({ hasNotText: new RegExp(`^${q}$`) }).first().click(); await shot('kana-wrong'); await tap('Next'); }
     else { await p.locator('.options button').filter({ hasText: new RegExp(`^${q}$`) }).click(); await p.waitForTimeout(760); }
   }
-  assert.equal(steps, 14, 'a miss adds two right answers'); await p.getByText('You missed').waitFor(); await tap('Done');
+  assert.equal(steps, 11, 'a miss is asked again'); await p.getByText('9 of 10 right').waitFor(); await shot('kana-done'); await tap('Finish');
   // check
   await tap('Check which katakana I know'); await shot('check'); await tap('Not sure'); await tap('Stop here'); await tap('OK');
   // CSV
@@ -76,7 +76,7 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
   await tap('Settings'); const fc = p.waitForEvent('filechooser'); await tap('Restore from file'); await (await fc).setFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(full) }); await p.getByRole('dialog').getByRole('button', { name: 'Restore' }).click(); await p.locator('.home').waitFor(); await shot('home-open');
   // next day: kanji and vocabulary cards, open and closed
   await p.clock.install({ time: Date.now() + 86400e3 }); await p.goto(url); await p.evaluate(() => new Promise(r => { indexedDB.open('japanese-cards').onsuccess = e => { const t = e.target.result.transaction('kv', 'readwrite'); t.objectStore('kv').put({ unlocked: 5, focus: 'kanji', furigana: true, autoplay: true }, 'settings'); t.oncomplete = r; }; })); await p.reload();
-  await p.getByRole('button', { name: /Start/ }).click(); const seen = {};
+  await p.getByRole('button', { name: 'Start', exact: true }).click(); const seen = {};
   for (let i = 0; i < 60 && !(seen.Kanji && seen.Vocabulary); i++) { const t = (await p.locator('.tag').innerText()).split(',')[0]; await tap('Show answer');
     if (t !== 'Katakana' && !seen[t]) { seen[t] = 1; await shot(`${t}-open`); await p.setViewportSize(CLOSED); await shot(`${t}-closed`);
       if (t === 'Kanji') { assert.equal(await p.locator('.face rt').first().isVisible(), true); await p.locator('.face .furi').click(); assert.equal(await p.locator('.face rt').first().isVisible(), false, 'tap hides furigana'); assert.equal(await p.locator('.grades').isVisible(), true); }

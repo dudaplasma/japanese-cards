@@ -129,5 +129,6 @@ export const TIPS = {
   ッ: 'Smaller than ツ. It adds a short pause before the next consonant.',
 };
 export const KATAKANA = [...parse(CORE, true, 0), ...parse(EXTRA, false, 100)];
-export const PAIRS = [['シ', 'ツ'], ['ソ', 'ン'], ['ク', 'ケ']];
-export const ROMAJI = { シ: 'shi', ツ: 'tsu', ソ: 'so', ン: 'n', ク: 'ku', ケ: 'ke' };
+// Kana that are easy to mix up. The kana test uses these as wrong answers.
+export const LOOKALIKES = ['シツ', 'ソンノ', 'クケタ', 'ウワフ', 'アマム', 'コユヨ', 'チテ', 'スヌ', 'ナメ', 'ルレ', 'セヤ', 'ロコ', 'オホ',
+  'さきち', 'ぬめ', 'ねれわ', 'るろ', 'はほま', 'あお', 'いり', 'くへ', 'こに', 'たな', 'もし', 'つう', 'らち'];

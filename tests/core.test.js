@@ -116,14 +116,28 @@ test('re-import keeps ids, and a corrected reading carries progress over', () =>
   const two = C.planImport(read('一日,いちにち,one day,,3'), read('一日,ついたち,first,,4'));
   assert.equal(two.added.length, 1);
 });
-test('drill repeats a miss three questions later until right twice', () => {
-  let q = C.makeDrill(null, {}); const first = q[0]; const len = q.length;
-  assert.equal(len, 12);
-  q = C.answerDrill(q, false);
-  assert.equal(q[3].char + q[3].mode, first.char + first.mode); assert.equal(q[3].need, 2);
-  let n = 0; while (q.length) { q = C.answerDrill(q, true); n++; }
-  assert.equal(n, len - 1 + 2);
-  for (let i = 0; i < 50; i++) for (const x of C.makeDrill(i % 3)) assert.equal(new Set(C.drillOptions(x).map(o => o.char)).size, 4);
+test('kana test: 10 different kana, both scripts, every kind of mark', () => {
+  assert.equal(C.KANA.length, 142 - 3); assert.equal(new Set(C.KANA.map(k => k.char)).size, C.KANA.length);
+  const seen = new Set();
+  for (let i = 0; i < 2000; i++) {
+    const t = C.makeKanaTest(); t.forEach(k => seen.add(k.char));
+    assert.equal(new Set(t.map(k => k.char)).size, 10);
+    for (const s of ['hiragana', 'katakana']) assert.ok(t.filter(k => k.script === s).length >= 4);
+    assert.equal(t.filter(k => k.mark === 'dakuten').length, 3); assert.equal(t.filter(k => k.mark === 'handakuten').length, 1);
+  }
+  assert.equal(seen.size, C.KANA.length);
+  for (const k of C.KANA) for (let i = 0; i < 10; i++) {
+    const o = C.kanaOptions(k.char);
+    assert.equal(new Set(o.map(x => x.romaji)).size, 4); assert.equal(o.filter(x => x.char === k.char).length, 1);
+  }
+  assert.ok(C.kanaOptions('シ').some(o => o.char === 'ツ')); assert.ok(C.kanaOptions('ぱ').some(o => o.char === 'ば'));
+});
+test('kana test: a miss comes back three questions later, and shows up more in later tests', () => {
+  const q = C.makeKanaTest(), after = C.answerTest(q, false);
+  assert.equal(after.length, 10); assert.equal(after[3], q[0]); assert.equal(C.answerTest(q, true).length, 9);
+  const stats = C.updateKanaStats({}, 'ツ', false); assert.ok(stats.ツ.weak);
+  const hits = s => { let n = 0; for (let i = 0; i < 3000; i++) n += C.makeKanaTest(s).some(k => k.char === 'ツ'); return n; };
+  assert.ok(hits(stats) > hits({}) * 2);
 });
 test('GitHub backup has no textbook text; full backup round-trips', () => {
   const imported = C.readCards('japanese,reading,meaning,example,chapter\n猫,ねこ,secretmeaning,猫がいます。,3').cards;

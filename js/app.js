@@ -2,7 +2,7 @@ import * as C from './core.js';
 import * as db from './db.js';
 import * as gh from './github.js';
 import { speak, stop, japaneseVoice } from './speech.js';
-import { KATAKANA, TIPS, PAIRS, ROMAJI } from '../data/katakana.js';
+import { KATAKANA, TIPS } from '../data/katakana.js';
 import { KANJI } from '../data/kanji.js';
 
 const { Rating } = C;
@@ -126,10 +126,9 @@ function home() {
           !S.imported.some(c => c.lesson === L) && cur && h('button', { onclick: () => show(importer) }, 'Import vocabulary'),
           ready && L < C.LAST_LESSON && h('button.main', { onclick: () => unlock(L + 1) }, `Unlock Lesson ${L + 1}`)),
         h('section.box', null,
-          h('h2', null, 'Katakana lookalikes'),
-          h('p.soft', null, 'Extra practice. It doesn’t use up today’s cards.'),
-          h('div.row', null, h('button.grow', { onclick: () => startDrill(null) }, 'All six'),
-            PAIRS.map((pair, i) => h('button.grow', { lang: 'ja', onclick: () => startDrill(i) }, pair.join('/')))),
+          h('h2', null, 'Kana test'),
+          h('p.soft', null, '10 random hiragana and katakana, including dakuten and handakuten. It doesn’t use up today’s cards.'),
+          h('button', { onclick: startTest }, 'Start test'),
           !S.meta.checkDone && h('button', { onclick: () => startCheck() }, 'Check which katakana I know'))))));
 }
 function deckBars(s) {
@@ -261,53 +260,53 @@ function finished() {
     h('p.soft', null, `You studied ${plural(S.day.new.length + S.day.reviews.length, 'card')}. The rest can wait.`),
     h('button.main', { onclick: () => show(home) }, 'Finish'),
     study.undo && h('button', { onclick: undo }, 'Undo last answer'),
-    h('button', { onclick: () => startDrill(null) }, 'Practice katakana lookalikes'))));
+    h('button', { onclick: startTest }, 'Take a kana test'))));
 }
 
-/* ---------- lookalike drill ---------- */
-let drill;
-function startDrill(pair) {
-  drill = { pair, queue: C.makeDrill(pair, S.drill), done: 0, missed: {}, picked: null };
-  drill.options = C.drillOptions(drill.queue[0]);
-  show(drillView);
+/* ---------- kana test ---------- */
+let test;
+// Katakana is never misread as a particle, so は is spoken as ハ and not "wa".
+const kanaSound = c => (c === 'を' ? 'オ' : c.replace(/[ぁ-ゖ]/g, x => String.fromCharCode(x.charCodeAt(0) + 0x60)));
+function startTest() {
+  test = { queue: C.makeKanaTest(S.drill), missed: new Set(), picked: null };
+  test.options = C.kanaOptions(test.queue[0].char);
+  show(testView);
 }
-function drillView() {
-  const q = drill.queue[0];
+function testView() {
+  const q = test.queue[0], total = C.TEST_LENGTH;
   if (!q) {
-    const missed = Object.keys(drill.missed);
-    return page('quiz.stack', 'Drill finished', h('p', null, missed.length ? ['You missed ', ja('span', missed.join('、')), '. They’ll come up more often next time.'] : 'No mistakes.'),
-      h('button.main', { onclick: () => startDrill(drill.pair) }, 'Go again'));
+    const missed = [...test.missed];
+    return page('quiz.stack', `${total - missed.length} of ${total} right`, missed.length ? h('section.box', null, h('h2', null, 'To practice'),
+      h('ul.clean', null, missed.map(k => h('li.row', null, ja('span.sentence', k.char), k.romaji)))) : h('p', null, 'No mistakes.'),
+      h('button.main', { onclick: startTest }, 'Test again'), h('button', { onclick: () => show(home) }, 'Finish'));
   }
-  const fill = h('i.w'); fill.style.width = `${(drill.done / (drill.done + drill.queue.length)) * 100}%`;
-  const picked = drill.picked, wrong = picked && picked !== q.char;
-  page('quiz.stack', 'Lookalikes', h('div.bar', null, fill),
-    h('section.box', null,
-      q.mode === 'read' ? h('div', { className: 'word glyph', lang: 'ja', style: 'text-align:center' }, q.char) : h('p.answer', null, `Which one is “${ROMAJI[q.char]}”?`),
-      h('div', { className: `options${q.mode === 'find' ? ' glyphs' : ''}` }, drill.options.map(o =>
-        h('button', { className: picked ? (o.char === q.char ? 'right' : o.char === picked ? 'wrong' : '') : '', disabled: !!picked, onclick: () => pick(o.char) }, o.label)))),
-    wrong && h('section.box', { role: 'status' }, h('div.compare', null, [q.char, picked].map(c => h('div', null, ja('b', c), h('span', null, TIPS[c])))),
-      h('button.main', { onclick: nextDrill }, 'Next')));
+  const fill = h('i.w'); fill.style.width = `${((total - test.queue.length) / total) * 100}%`;
+  const picked = test.picked, wrong = picked && picked.char !== q.char;
+  page('quiz.stack', 'Kana test', h('div.bar', null, fill),
+    h('section.box', null, h('div', { className: 'word glyph', lang: 'ja', style: 'text-align:center' }, q.char),
+      h('div.options', null, test.options.map(o =>
+        h('button', { className: picked ? (o.char === q.char ? 'right' : o === picked ? 'wrong' : '') : '', disabled: !!picked, onclick: () => pick(o) }, o.romaji)))),
+    wrong && h('section.box', { role: 'status' }, h('div.compare', null, [q, picked].map(k => h('div', null, ja('b', k.char), h('span', null, TIPS[k.char] || k.romaji)))),
+      h('button.main', { onclick: nextQuestion }, 'Next')));
+  if (wrong) document.querySelector('.compare').parentElement.scrollIntoView({ block: 'nearest' });
 }
-function pick(char) {
-  if (drill.picked) return;
-  const q = drill.queue[0], right = char === q.char;
-  drill.picked = char;
-  S.drill = C.updateDrillStats(S.drill, q.char, right);
+function pick(option) {
+  if (test.picked) return;
+  const q = test.queue[0], right = option.char === q.char;
+  test.picked = option;
+  S.drill = C.updateKanaStats(S.drill, q.char, right);
   S.meta = { ...S.meta, dirty: true };
   persist({ kv: { drill: S.drill, meta: S.meta } });
-  if (!right) drill.missed[q.char] = true;
-  if (S.settings.autoplay) speak(q.char);
-  drillView();
-  if (right) { const d = drill; setTimeout(() => { if (drill === d && d.picked && document.querySelector('.options')) nextDrill(); }, 700); }
+  if (!right) test.missed.add(q);
+  if (S.settings.autoplay) speak(kanaSound(q.char));
+  testView();
+  if (right) { const t = test; setTimeout(() => { if (test === t && t.picked === option && document.querySelector('.options .right')) nextQuestion(); }, 700); }
 }
-function nextDrill() {
-  const right = drill.picked === drill.queue[0].char;
-  const before = drill.queue.length;
-  drill.queue = C.answerDrill(drill.queue, right);
-  if (drill.queue.length < before) drill.done++;
-  drill.picked = null;
-  if (drill.queue[0]) drill.options = C.drillOptions(drill.queue[0]);
-  drillView();
+function nextQuestion() {
+  test.queue = C.answerTest(test.queue, test.picked.char === test.queue[0].char);
+  test.picked = null;
+  if (test.queue[0]) test.options = C.kanaOptions(test.queue[0].char); else backUp();
+  show(testView);
 }
 
 /* ---------- katakana check ---------- */
@@ -321,7 +320,7 @@ function startCheck() {
 function checkNext() {
   const c = check.list[check.i];
   if (!c) return endCheck();
-  check.options = C.checkOptions(c, KATAKANA.filter(k => k.core));
+  check.options = C.kanaOptions(c.word).map(k => k.romaji);
   show(checkView);
 }
 function checkView() {

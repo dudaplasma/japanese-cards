@@ -1,6 +1,6 @@
 // Pure logic: no DOM, storage or network, so all of it can be tested in Node.
 import { fsrs, createEmptyCard, Rating, State } from '../vendor/ts-fsrs.mjs';
-import { PAIRS, ROMAJI } from '../data/katakana.js';
+import { KATAKANA, LOOKALIKES } from '../data/katakana.js';
 
 export { Rating, State };
 export const NEW_PER_DAY = 5;
@@ -294,52 +294,57 @@ export function planImport(existing, incoming) {
   return res;
 }
 
-/* ---------- lookalike drill ---------- */
+/* ---------- kana test ---------- */
 export function shuffle(list, rng = Math.random) {
   const a = [...list];
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
-// Each question is asked both ways: read the character, and pick the character for a sound.
-export function makeDrill(pairIndex, stats = {}, rng = Math.random) {
-  const chars = pairIndex == null ? PAIRS.flat() : PAIRS[pairIndex];
-  const q = [];
-  for (const char of chars) {
-    const times = (pairIndex == null ? 1 : 2) + (stats[char]?.weak ? 1 : 0);
-    for (let i = 0; i < times; i++) for (const mode of ['read', 'find']) q.push({ char, mode, need: 1 });
-  }
-  const out = shuffle(q, rng);
-  for (let i = 1; i < out.length; i++) if (out[i].char === out[i - 1].char) {
-    const j = out.findIndex((x, k) => k > i && x.char !== out[i - 1].char);
-    if (j > 0) [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out;
+const markOf = char => { const m = char.normalize('NFD')[1]; return m === '\u3099' ? 'dakuten' : m === '\u309a' ? 'handakuten' : 'plain'; };
+// All the basic hiragana and katakana. ヲ, ヂ and ヅ are left out because they are almost never used.
+export const KANA = [
+  ...KATAKANA.filter(c => c.core).flatMap(c => [
+    { char: c.hiragana, romaji: c.meaning, script: 'hiragana' }, { char: c.word, romaji: c.meaning, script: 'katakana' }]),
+  { char: 'を', romaji: 'wo', script: 'hiragana' }, { char: 'ぢ', romaji: 'ji', script: 'hiragana' }, { char: 'づ', romaji: 'zu', script: 'hiragana' },
+].map(k => ({ ...k, mark: markOf(k.char) }));
+const kanaByChar = new Map(KANA.map(k => [k.char, k]));
+
+export const TEST_LENGTH = 10;
+// 10 random kana. Every test has both scripts, dakuten and handakuten. Ones missed lately are more likely.
+export function makeKanaTest(stats = {}, rng = Math.random) {
+  const H = 'hiragana', K = 'katakana', any = () => (rng() < 0.5 ? H : K);
+  const slots = [[H, 'plain'], [H, 'plain'], [H, 'plain'], [K, 'plain'], [K, 'plain'], [K, 'plain'],
+    [H, 'dakuten'], [K, 'dakuten'], [any(), 'dakuten'], [any(), 'handakuten']];
+  const used = new Set();
+  return shuffle(slots.map(([script, mark]) => {
+    const pool = KANA.filter(k => k.script === script && k.mark === mark && !used.has(k.char));
+    const weight = k => (stats[k.char]?.weak ? 4 : 1);
+    let at = rng() * pool.reduce((n, k) => n + weight(k), 0);
+    const kana = pool.find(k => (at -= weight(k)) < 0) || pool.at(-1);
+    used.add(kana.char);
+    return kana;
+  }), rng);
 }
-export function drillOptions(q, rng = Math.random) {
-  const partner = PAIRS.find(p => p.includes(q.char)).find(c => c !== q.char);
-  const others = shuffle(PAIRS.flat().filter(c => c !== q.char && c !== partner), rng).slice(0, 2);
-  return shuffle([q.char, partner, ...others], rng).map(c => ({ char: c, label: q.mode === 'read' ? ROMAJI[c] : c }));
+// Four answers. Wrong ones are kana that are easy to confuse: lookalikes and the same kana with other marks.
+export function kanaOptions(char, rng = Math.random) {
+  const k = kanaByChar.get(char), base = c => c.normalize('NFD')[0];
+  const same = shuffle(KANA.filter(o => o.script === k.script), rng);
+  const alike = LOOKALIKES.filter(g => g.includes(base(char))).join('');
+  const ranked = [...same.filter(o => alike.includes(base(o.char)) && o.mark === k.mark).slice(0, 2), ...same.filter(o => base(o.char) === base(char)), ...same];
+  const out = new Map([[k.romaji, k]]);
+  for (const o of ranked) { if (out.size >= 4) break; if (!out.has(o.romaji)) out.set(o.romaji, o); }
+  return shuffle([...out.values()], rng);
 }
-// A miss comes back three questions later and must then be right twice.
-export function answerDrill(queue, right) {
+// A miss comes back three questions later, until it's right.
+export function answerTest(queue, right) {
   const [q, ...rest] = queue;
-  const need = right ? q.need - 1 : 2;
-  if (need > 0) rest.splice(Math.min(3, rest.length), 0, { ...q, need });
+  if (!right) rest.splice(Math.min(3, rest.length), 0, q);
   return rest;
 }
-export function updateDrillStats(stats, char, right) {
+export function updateKanaStats(stats, char, right) {
   const s = stats[char] || { missed: 0, streak: 0 };
   const streak = right ? s.streak + 1 : 0, missed = s.missed + (right ? 0 : 1);
   return { ...stats, [char]: { missed, streak, weak: missed > 0 && streak < 4 } };
-}
-
-/* ---------- katakana check ---------- */
-export function checkOptions(card, cards, rng = Math.random) {
-  const partner = PAIRS.find(p => p.includes(card.word))?.find(c => c !== card.word);
-  const labels = new Set([card.meaning]);
-  if (partner) labels.add(ROMAJI[partner]);
-  for (const c of shuffle(cards, rng)) { if (labels.size >= 4) break; labels.add(c.meaning); }
-  return shuffle([...labels], rng);
 }
 
 /* ---------- backups ---------- */

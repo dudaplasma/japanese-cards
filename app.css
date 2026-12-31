@@ -101,11 +101,10 @@ rt { font-size: .42em; font-weight: 400; color: var(--soft); }
   .word:has(.line) { font-size: min(var(--max), calc((100cqi - 14px) / var(--one) / 1.04)); } .word .line { display: inline; }
 }
 
-/* Drill and check */
+/* Kana test and katakana check */
 .quiz { max-width: 560px; margin: 0 auto; }
 .options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .options button { min-height: 72px; font-size: 24px; }
-.options.glyphs button { font-size: 42px; min-height: 84px; font-family: var(--ja); }
 .options button.right { border-color: var(--good); color: var(--good); border-width: 2px; opacity: 1; }
 .options button.wrong { border-color: var(--again); color: var(--again); border-width: 2px; opacity: 1; }
 .compare { display: grid; gap: 10px; text-align: left; }
