@@ -20,7 +20,7 @@ const SIZES = { closed: [382, 580], closedTall: [466, 678], side: [890, 626], up
       await p.evaluate(() => { document.getElementById('toast').style.visibility = 'hidden'; });
       // all three modes are on the home screen without scrolling
       await fits('home', open); for (const m of ['Start', 'Start test', 'Start writing']) { const r = await p.getByRole('button', { name: m, exact: true }).boundingBox(); assert.ok(r.y + r.height <= height, `${m} is off the screen, ${n}`); } await shot('home');
-      await tap('Start'); await fits('card', true); await inside('.face .word', '.face', 'word'); await tap('Show answer'); await fits('answer', true);
+      await tap('Settings'); await p.getByLabel('Check my answers').uncheck(); await tap('Done'); await tap('Start'); await fits('card', true); await inside('.face .word', '.face', 'word'); await tap('Show answer'); await fits('answer', true);
       if (open) { const [f, g] = [await at('.face'), await at('.notes')]; assert.ok(n === 'side' ? g.x > f.x + f.width - 1 : g.y > f.y + f.height - 1, `notes place, ${n}`); await inside('.face button:last-of-type', '.face', 'Listen'); }
       await shot('answer'); await tap('Close');
       // kana test, with the widest kind of character and a wrong answer, then unfolding in the middle of it

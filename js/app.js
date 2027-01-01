@@ -4,6 +4,7 @@ import * as gh from './github.js';
 import { speak, stop, japaneseVoice } from './speech.js';
 import { KATAKANA, TIPS } from '../data/katakana.js';
 import { KANJI } from '../data/kanji.js';
+import * as A from './answer.js';
 import { createWrite } from './writeview.js';
 import { cleanWrite, DEFAULT_PREFS } from './write.js';
 
@@ -21,7 +22,7 @@ function applyTheme(name) {
 try { applyTheme(localStorage.getItem('theme')); } catch { /* the saved setting is applied once loaded */ }
 
 const S = { cards: [], imported: [], progress: new Map(), day: C.emptyDay(Date.now()), settings: { ...C.DEFAULT_SETTINGS },
-  drill: {}, write: { prefs: DEFAULT_PREFS, chars: {} }, github: null, meta: {}, device: '' };
+  drill: {}, write: { prefs: DEFAULT_PREFS, chars: {} }, disputes: [], github: null, meta: {}, device: '' };
 let waiting = null;      // an app update that is ready to install
 let backupState = '';    // '', 'saving', 'conflict' or an error message
 
@@ -167,16 +168,54 @@ function lessons() {
 let study;
 function startStudy() {
   navigator.storage?.persist?.().catch(() => {});
-  study = { done: 0, card: null, shown: false, undo: null, busy: false };
+  study = { done: 0, card: null, shown: false, undo: null, busy: false, step: 0, taught: new Map() };
   if (!S.meta.started) setMeta({ started: Date.now() });
   advance();
 }
 function advance() {
   const now = Date.now();
-  study.card = C.nextCard(state(), now, study.card?.id);
-  study.shown = false; study.options = null;
+  study.card = C.nextCard(state(), now, study.card?.id, waitingCards());
+  askCard();
   if (!study.card) { backUp(); return show(finished); }
   show(studyView);
+}
+// Cards you asked to be shown come back after two others.
+const waitingCards = (step = study.step) => new Set([...study.taught].filter(([, at]) => step - at < 3).map(([id]) => id));
+function askCard() {
+  Object.assign(study, { shown: false, options: null, result: null, asked: Date.now(), touched: 0,
+    q: study.card && S.settings.check ? A.makeQuestion(study.card, S.progress.get(study.card.id), S.cards.filter(c => c.deck !== 'vocab' || c.lesson <= S.settings.unlocked)) : null });
+}
+// Time with the app in the background doesn't count as thinking.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && study && !study.shown) { study.asked = Date.now(); study.touched = 0; } });
+function answered(result) {
+  if (study.shown) return;
+  const now = Date.now(), isNew = !S.progress.has(study.card.id);
+  result.slow = !!result.right && !isNew && A.isSlow(study.q, (study.touched || now) - study.asked, now - study.asked);
+  study.result = result;
+  toast('');
+  reveal();
+  document.querySelector('.actions .main')?.focus({ preventScroll: true });
+}
+function submit(text) {
+  if (!text.trim()) { root.querySelector('.type input').focus(); return toast('Type your answer first.'); }
+  answered({ given: text.trim(), ...A.checkTyped(text, study.card, study.q.kind, S.cards) });
+}
+function teachLater() { // a new card that was only shown, so nothing is graded yet
+  study.taught.set(study.card.id, study.step++); advance();
+}
+function wasRight() {
+  const { card, q, result } = study;
+  return grade(Rating.Good, { id: card.id, at: Date.now(), kind: q.kind, ...(q.kind === 'pick' ? { picked: result.id || result.text } : { given: result.given }) });
+}
+// iOS only opens the keyboard during a tap, and the next card appears just after one. This invisible field holds the keyboard open in between.
+const holder = h('input', { type: 'text', id: 'hold', tabIndex: -1, ariaHidden: 'true', autocomplete: 'off' });
+document.body.append(holder);
+function holdKeyboard(r) {
+  if (!S.settings.check) return;
+  const { card, options } = study, progress = new Map(S.progress).set(card.id, options[r]);
+  const day = C.recordAnswer(C.today(S.day, study.now), card.id, !S.progress.has(card.id));
+  const next = C.nextCard({ ...state(), progress, day }, Date.now(), card.id, waitingCards(study.step + 1));
+  if (next && A.makeQuestion(next, progress.get(next.id), S.cards).kind !== 'pick') holder.focus({ preventScroll: true });
 }
 const spoken = c => (c.deck === 'vocab' ? C.spokenVocab(c) : c.deck === 'kanji' ? C.readingOf(c.word) : /[ーッ]/.test(c.word) && c.word.length === 1 ? c.example : c.word);
 function reveal() {
@@ -187,33 +226,35 @@ function reveal() {
   studyView();
   if (S.settings.autoplay) speak(spoken(study.card));
 }
-async function grade(r) {
+async function grade(r, dispute) {
   if (study.busy || !study.shown) return;
   study.busy = true;
+  holdKeyboard(r);
   const { card, options } = study, prev = S.progress.get(card.id) || null, prevDay = C.today(S.day, study.now);
   const day = C.recordAnswer(prevDay, card.id, !prev), meta = { ...S.meta, dirty: true };
-  const ok = await persist({ progress: [options[r]], kv: { day, meta } });
+  const before = S.disputes, disputes = dispute ? A.addDispute(before, dispute) : before;
+  const ok = await persist({ progress: [options[r]], kv: { day, meta, disputes } });
   study.busy = false;
   if (!ok) return;
-  S.progress.set(card.id, options[r]); S.day = day; S.meta = meta;
-  study.undo = { card, prev, day: prevDay }; study.done++;
+  S.progress.set(card.id, options[r]); S.day = day; S.meta = meta; S.disputes = disputes;
+  study.undo = { card, prev, day: prevDay, disputes: before }; study.done++; study.step++;
   advance();
 }
 async function undo() {
   const u = study.undo;
   if (!u || study.busy) return;
   study.busy = true;
-  const ok = await persist({ ...(u.prev ? { progress: [u.prev] } : { dropProgress: [u.card.id] }), kv: { day: u.day } });
+  const ok = await persist({ ...(u.prev ? { progress: [u.prev] } : { dropProgress: [u.card.id] }), kv: { day: u.day, disputes: u.disputes } });
   study.busy = false;
   if (!ok) return;
   if (u.prev) S.progress.set(u.card.id, u.prev); else S.progress.delete(u.card.id);
-  S.day = u.day; study.undo = null; study.done--; study.card = u.card; study.shown = false;
+  S.day = u.day; S.disputes = u.disputes; study.undo = null; study.done--; study.card = u.card; askCard();
   show(studyView);
 }
 function leaveStudy() { backUp(); show(home); }
 function wordOf(c) {
   if (c.deck === 'katakana') return h('div', { lang: 'ja', className: `word ${c.word.length < 3 ? 'glyph' : ''}` }, c.word);
-  const text = c.deck === 'kanji' ? c.word : C.vocabText(c, S.settings.unlocked);
+  const text = c.deck === 'kanji' ? (study.q && !study.shown ? A.withoutReading(c.word) : c.word) : C.vocabText(c, S.settings.unlocked);
   const n = C.textWidth(text), lines = C.phraseLines(text);
   const el = furigana(text, { focus: c.deck === 'kanji' && c.kanji, cls: `word${n > 13 ? ' wrap' : ''}` });
   if (lines.length > 1) {
@@ -246,6 +287,27 @@ function notesOf(c) {
   }
   return out;
 }
+// What the person answered, and the buttons that go with it.
+function answerBar(names) {
+  const c = study.card, q = study.q, r = study.result, isNew = !S.progress.has(c.id);
+  const label = x => h('small', null, C.intervalLabel(study.options[x].due - study.now));
+  const button = (cls, x, text, fn = () => grade(x)) => h(`button.${cls}`, { onclick: fn }, text, label(x));
+  if (!study.shown) {
+    const skip = h('button.plain', { onclick: () => answered({ right: false, skipped: true }) }, isNew ? 'Show me' : 'I don’t know');
+    if (q.kind === 'pick') return h('div.reply', null, h('div.choices', null, q.options.map(o => h('button', { onclick: () => answered(o.right ? { right: true } : { ...o }) }, o.text))), skip);
+    const input = h('input', { type: 'text', ariaLabel: q.hint, placeholder: q.hint, autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: false, enterKeyHint: 'done', oninput: () => { study.touched ||= Date.now(); } });
+    return h('form.reply', { onsubmit: e => { e.preventDefault(); submit(input.value); } }, h('div.type', null, input, h('button.main', { type: 'submit' }, 'Check')), (skip.type = 'button', skip));
+  }
+  if (r.skipped && isNew) return h('div.reply', null, h('p.verdict', { role: 'status' }, 'Take a moment to learn it. You’ll be asked again shortly.'), h('button.main', { onclick: teachLater }, 'Next'));
+  if (r.right) {
+    const g = r.slow ? Rating.Hard : Rating.Good, other = r.slow ? Rating.Good : Rating.Easy;
+    return h('div.reply', null, h('p.verdict.right', { role: 'status' }, r.slow ? 'Right, but it took a while' : r.typo ? `Right, with a small typo: “${r.given}”` : 'Right'),
+      h('div.after', null, button('main', g, 'Next'), button(`g${other}`, other, names[other])));
+  }
+  const from = r.id && S.cards.find(x => x.id === r.id);
+  return h('div.reply', null, h('p.verdict.wrong', { role: 'status' }, r.skipped ? 'It’ll come back soon' : r.given ? `Not quite. You typed “${r.given}”` : ['Not quite. ', `“${r.text}”`, from ? [' is ', ja('span', C.plainText(from.deck === 'vocab' ? C.vocabText(from, S.settings.unlocked) : from.word))] : ' is something else']),
+    h('div.after', null, button('main', Rating.Again, 'Next'), !r.skipped && button('ok', Rating.Good, 'I was right', wasRight)));
+}
 function studyView() {
   const c = study.card, p = C.plan(state(), Date.now());
   const left = p.learning.length + p.reviews.length + p.fresh.length;
@@ -254,14 +316,16 @@ function studyView() {
   root.replaceChildren(h('main', { className: `study${study.shown ? ' shown' : ''}` },
     h('header', null, h('button.plain', { onclick: leaveStudy }, 'Close'), h('div.bar', null, fill), h('button.plain', { onclick: undo, disabled: !study.undo }, 'Undo')),
     h('div.panes', null,
-      h('section.face', { onclick: () => reveal() },
+      h('section.face', { onclick: () => { if (!study.q) reveal(); } },
         h('p.tag', null, `${DECKS[c.deck]}, Lesson ${c.lesson}${study.shown && c.section ? `, ${c.section}` : ''}${S.progress.has(c.id) ? '' : ' (new)'}`),
         wordOf(c),
         study.shown && [h('p.answer', null, c.meaning), c.hiragana && c.hiragana !== 'ー' && ja('p.soft', c.hiragana), listen(spoken(c))]),
       h('section.notes', null, study.shown ? notesOf(c) : h('p.empty', null, 'The example and notes appear here with the answer.'))),
-    h('div.actions', null, study.shown
+    h('div.actions', null, study.q ? answerBar(names) : study.shown
       ? h('div.grades', null, [Rating.Again, Rating.Hard, Rating.Good, Rating.Easy].map(r => h(`button.g${r}`, { onclick: () => grade(r) }, names[r], h('small', null, C.intervalLabel(study.options[r].due - study.now)))))
       : h('button.main', { onclick: reveal }, 'Show answer'))));
+  if (study.q && !study.shown && study.q.kind !== 'pick') root.querySelector('.type input').focus({ preventScroll: true });
+  else if (document.activeElement === holder) holder.blur();
 }
 function finished() {
   root.replaceChildren(h('main.page', null, h('div.quiz.stack', null, h('h1', null, 'Done for today'),
@@ -427,11 +491,12 @@ function backUp(opts = {}) {
 }
 async function applyBackup(b, meta) {
   const written = cleanWrite(b.write) || S.write; // older backups have no writing progress, so keep what's here
+  const disputes = A.mergeDisputes(b.disputes, S.disputes);
   const m = { ...S.meta, ...meta, started: S.meta.started || Date.now(), checkDone: S.meta.checkDone || b.progress.length > 0 };
-  if (!await persist({ clearProgress: true, progress: b.progress, ...(b.cards ? { clearCards: true, cards: b.cards } : {}), kv: { day: b.day, settings: b.settings, drill: b.drill, write: written, meta: m } })) return false;
+  if (!await persist({ clearProgress: true, progress: b.progress, ...(b.cards ? { clearCards: true, cards: b.cards } : {}), kv: { day: b.day, settings: b.settings, drill: b.drill, write: written, disputes, meta: m } })) return false;
   S.progress = new Map(b.progress.map(p => [p.id, p]));
   if (b.cards) S.imported = b.cards;
-  Object.assign(S, { day: b.day, settings: b.settings, drill: b.drill, write: written, meta: m }); rebuildCards(); applyTheme(S.settings.theme);
+  Object.assign(S, { day: b.day, settings: b.settings, drill: b.drill, write: written, disputes, meta: m }); rebuildCards(); applyTheme(S.settings.theme);
   return true;
 }
 const describe = b => `It was saved ${new Date(b.savedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} and has progress on ${plural(b.progress.length, 'card')}. This phone has ${S.progress.size}.`;
@@ -487,6 +552,36 @@ async function connect(repoText, token, btn) {
   } catch (e) { toast(e.message); } finally { btn.disabled = false; }
 }
 
+/* ---------- answers marked "I was right" ---------- */
+function disputesView() {
+  const KIND = { pick: 'picked', sound: 'typed', reading: 'typed', meaning: 'typed' };
+  const rows = [...S.disputes].reverse().map(d => {
+    const c = S.cards.find(x => x.id === d.id), p = d.picked && S.cards.find(x => x.id === d.picked);
+    return { word: c ? C.plainText(c.word) : 'A card that isn’t on this phone', said: d.given ?? (p ? p.meaning : d.picked) ?? 'not kept in the online backup', verb: KIND[d.kind] || 'answered',
+      want: c ? (d.kind === 'reading' ? C.readingOf(c.word) : c.meaning) : '', day: C.dayKey(d.at) };
+  });
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(rows.map(r => `${r.day} | ${r.word} | I ${r.verb}: ${r.said} | app expected: ${r.want}`).join('\n')); toast('Copied. Paste it into your chat with Claude.'); }
+    catch { toast('The list couldn’t be copied.'); }
+  };
+  pageTo(() => show(settings), 'quiz.stack', 'Answers to look at',
+    h('p.soft', null, rows.length ? 'Answers you marked “I was right”.' : 'When the app marks you wrong and you tap “I was right”, the answer is listed here.'),
+    rows.length > 0 && h('button.main', { onclick: copy }, 'Copy list'),
+    rows.map(r => h('section.box.said', null, h('div.row.spread', null, ja('h2', r.word), h('span.soft.small', null, r.day)),
+      h('p', null, `You ${r.verb}: ${r.said}`), r.want && h('p.soft', null, `Expected: ${r.want}`))),
+    rows.length > 0 && h('button.plain.danger', { onclick: async () => { if (await ask('Clear this list?', 'Your progress on the cards stays as it is.', 'Clear') && await persist({ kv: { disputes: [] } })) { S.disputes = []; disputesView(); } } }, 'Clear list'));
+}
+
+/* ---------- keyboard ---------- */
+// The keyboard covers the page on iOS. Fit the study screen into what's left, so the card stays in view while typing.
+const view = window.visualViewport;
+function fitView() {
+  const open = view.scale === 1 && window.innerHeight - view.height > 120, css = document.documentElement;
+  css.classList.toggle('typing', open);
+  css.style.setProperty('--view', open ? `${view.height}px` : '100dvh'); css.style.setProperty('--view-top', open ? `${view.offsetTop}px` : '0px');
+}
+view?.addEventListener('resize', fitView); view?.addEventListener('scroll', fitView);
+
 /* ---------- settings ---------- */
 function settings() {
   const toggle = (key, label) => h('label.switch', null, label, h('input', { type: 'checkbox', checked: S.settings[key], onchange: e => setSettings({ [key]: e.target.checked }) }));
@@ -514,7 +609,7 @@ function settings() {
         } }, h('i'), name);
         return b;
       }))),
-      h('section.box', null, h('h2', null, 'Studying'), toggle('furigana', 'Show furigana at first'), toggle('autoplay', 'Play audio with the answer'), h('label.field', null, 'New card mix', focus),
+      h('section.box', null, h('h2', null, 'Studying'), toggle('check', 'Check my answers'), h('button', { onclick: () => show(disputesView) }, `Answers to look at (${S.disputes.length})`), toggle('furigana', 'Show furigana at first'), toggle('autoplay', 'Play audio with the answer'), h('label.field', null, 'New card mix', focus),
         h('p.soft.small', null, '5 new cards a day, up to 50 reviews.')),
       h('section.box', null, h('h2', null, 'Cards'), h('button', { onclick: () => show(importer) }, 'Import vocabulary (CSV)'), h('button', { onclick: () => show(lessons) }, 'Lessons'), h('button', { onclick: startCheck }, 'Katakana check')),
       h('section.box', null, h('h2', null, 'Japanese voice'), listen('こんにちは。日本語の声です。', 'Test voice'),
@@ -530,7 +625,7 @@ async function start() {
     S.imported = d.cards; S.progress = new Map(d.progress.map(p => [p.id, p]));
     if (d.kv.day) S.day = d.kv.day;
     S.settings = { ...C.DEFAULT_SETTINGS, ...d.kv.settings };
-    S.drill = d.kv.drill || {}; S.write = cleanWrite(d.kv.write) || S.write; S.github = d.kv.github || null; S.meta = d.kv.meta || {}; S.device = d.kv.device || '';
+    S.drill = d.kv.drill || {}; S.write = cleanWrite(d.kv.write) || S.write; S.disputes = A.cleanDisputes(d.kv.disputes); S.github = d.kv.github || null; S.meta = d.kv.meta || {}; S.device = d.kv.device || '';
     if (!S.device) { S.device = crypto.randomUUID(); await db.save({ kv: { device: S.device } }); }
   } catch (e) {
     console.error(e);
@@ -554,6 +649,7 @@ async function start() {
   }
 }
 addEventListener('keydown', e => {
+  if (study?.q) return; // checked answers have their own buttons and text field
   if (!document.querySelector('.study') || e.target.closest('button') && (e.key === ' ' || e.key === 'Enter')) return;
   if (!study.shown && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); reveal(); }
   else if (study.shown && '1234'.includes(e.key)) grade(+e.key);

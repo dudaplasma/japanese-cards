@@ -1,6 +1,7 @@
 // Pure logic: no DOM, storage or network, so all of it can be tested in Node.
 import { fsrs, createEmptyCard, Rating, State } from '../vendor/ts-fsrs.mjs';
 import { KATAKANA, LOOKALIKES } from '../data/katakana.js';
+import { withoutText, cleanDisputes } from './answer.js';
 
 export { Rating, State };
 export const NEW_PER_DAY = 5;
@@ -11,7 +12,7 @@ const LEARN_AHEAD = 20 * MIN;
 
 const scheduler = fsrs({ request_retention: 0.9, enable_fuzz: true, enable_short_term: true });
 
-export const DEFAULT_SETTINGS = { unlocked: 2, focus: 'auto', furigana: true, autoplay: true, theme: 'lavender' };
+export const DEFAULT_SETTINGS = { unlocked: 2, focus: 'auto', furigana: true, autoplay: true, check: true, theme: 'lavender' };
 
 /* ---------- days ---------- */
 // A study day runs from 4 am to 4 am, so late-night sessions count as one day.
@@ -117,8 +118,9 @@ export function plan({ cards, progress, day, settings }, now) {
     fresh: pickNew({ cards, progress, day, settings }),
   };
 }
-export function nextCard(state, now, lastId) {
-  const { day, learning, reviews, fresh } = plan(state, now);
+// `waiting` holds new cards that were just shown to you: they're asked a little later.
+export function nextCard(state, now, lastId, waiting = new Set()) {
+  const { day, learning, reviews, fresh: allNew } = plan(state, now), fresh = allNew.filter(c => !waiting.has(c.id));
   const dueNow = learning.filter(c => state.progress.get(c.id).due <= now);
   const ready = dueNow.find(c => c.id !== lastId);
   if (ready) return ready;
@@ -128,7 +130,7 @@ export function nextCard(state, now, lastId) {
     const share = (done, left) => done / (done + left);
     return share(day.new.length, fresh.length) < share(day.reviews.length, reviews.length) ? fresh[0] : reviews[0];
   }
-  const soon = learning.filter(c => state.progress.get(c.id).due <= now + LEARN_AHEAD);
+  const soon = [...allNew, ...learning.filter(c => state.progress.get(c.id).due <= now + LEARN_AHEAD)];
   return soon.find(c => c.id !== lastId) || soon[0] || null;
 }
 
@@ -353,9 +355,9 @@ export function updateKanaStats(stats, char, right) {
 
 /* ---------- backups ---------- */
 // `full` adds the textbook cards. Only use it for a file that stays with the user.
-export function makeBackup({ progress, day, drill, settings, imported, write }, { full, device, now }) {
+export function makeBackup({ progress, day, drill, settings, imported, write, disputes = [] }, { full, device, now }) {
   const b = { app: 'japanese-cards', version: 1, kind: full ? 'full' : 'progress', savedAt: new Date(now).toISOString(), device,
-    progress: [...progress.values()], day, drill, settings, write };
+    progress: [...progress.values()], day, drill, settings, write, disputes: full ? disputes : withoutText(disputes) };
   if (full) b.cards = imported;
   return b;
 }
@@ -378,6 +380,7 @@ export function readBackup(text) {
     kind: b.kind, savedAt: b.savedAt, progress: b.progress, settings: s,
     day: { key: String(b.day?.key || ''), new: list(b.day?.new), reviews: list(b.day?.reviews) },
     drill: b.drill && typeof b.drill === 'object' ? b.drill : {},
+    disputes: cleanDisputes(b.disputes),
     write: b.write || null, // absent in backups made before Write mode; checked by cleanWrite()
     cards: b.kind === 'full' ? b.cards.map(c => ({ ...c, deck: 'vocab', kanji: String(c.kanji ?? ''), section: String(c.section ?? '') })) : null,
   };

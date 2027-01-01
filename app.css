@@ -109,6 +109,22 @@ rt { font-size: .42em; font-weight: 400; color: var(--soft); }
   .word:has(.line) { font-size: min(var(--max), calc((100cqi - 14px) / var(--one) / 1.04)); } .word .line { display: inline; }
 }
 
+/* Answering a daily card. */
+#hold { position: fixed; top: 0; left: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+.reply { display: grid; gap: 8px; }
+.reply > .main { min-height: 60px; }
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .choices button { min-height: 64px; padding: 8px 10px; line-height: 1.25; overflow-wrap: anywhere; }
+.type { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; } .type input { min-height: 56px; font-size: 20px; }
+.after { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; } .after button { min-height: 60px; padding: 6px 8px; display: grid; align-content: center; line-height: 1.25; font-weight: 650; }
+.after small { font-weight: 400; font-size: 14px; } .after button:not(.main) small { color: var(--soft); }
+.after button:only-child { grid-column: 1 / -1; }
+.verdict { text-align: center; line-height: 1.3; overflow-wrap: anywhere; } .verdict.right { color: var(--good); font-weight: 650; } .verdict.wrong { color: var(--again); }
+.said { gap: 4px; overflow-wrap: anywhere; }
+.typing .study { position: fixed; left: 0; right: 0; top: var(--view-top); height: var(--view); gap: 6px; padding-bottom: 6px; }
+.typing .study .face { padding: 4px 14px; gap: 0; border-radius: 16px; } .typing .study .tag { display: none; }
+.typing .study .word.glyph { font-size: clamp(36px, calc(var(--view) - 197px), 84px); line-height: 1.1; } .typing .study .word { --max: 44px; } .typing .reply { gap: 2px; } .typing .reply .plain { min-height: 44px; padding-block: 4px; }
+@media (max-height: 479px) { .choices { grid-template-columns: repeat(4, 1fr); } .reply { gap: 4px; } .typing .study header { display: none; } .typing .study .word.glyph { font-size: 40px; } }
+
 /* Home. Closed: today, two small practice tiles, then the lesson. Open: two columns, everything in view. */
 .home { display: grid; gap: 14px; align-items: start; grid-template-columns: minmax(0, 1fr); }
 .lesson { order: 1; }

@@ -22,6 +22,8 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
   const shot = async n => { if (shots) await p.screenshot({ path: `${shots}/${n}.png` }); };
   const noScroll = async n => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'sideways scroll: ' + n);
   await p.goto(url); await p.getByText('5 new').waitFor(); await shot('home-closed'); await noScroll('home');
+  // grading yourself (tests/answer-e2e.cjs covers checked answers)
+  await tap('Settings'); await p.getByLabel('Check my answers').uncheck(); await tap('Done');
   // first session
   await tap('Start'); await shot('front-closed');
   assert.ok(!(await p.locator('.notes').isVisible()), 'closed: notes hidden before answer');
@@ -75,7 +77,7 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
   assert.equal(await p.evaluate(() => new Promise(r => { indexedDB.open('japanese-cards').onsuccess = e => { e.target.result.transaction('progress').objectStore('progress').count().onsuccess = x => r(x.target.result); }; })), count);
   await tap('Settings'); const fc = p.waitForEvent('filechooser'); await tap('Restore from file'); await (await fc).setFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(full) }); await p.getByRole('dialog').getByRole('button', { name: 'Restore' }).click(); await p.locator('.home').waitFor(); await shot('home-open');
   // next day: kanji and vocabulary cards, open and closed
-  await p.clock.install({ time: Date.now() + 86400e3 }); await p.goto(url); await p.evaluate(() => new Promise(r => { indexedDB.open('japanese-cards').onsuccess = e => { const t = e.target.result.transaction('kv', 'readwrite'); t.objectStore('kv').put({ unlocked: 5, focus: 'kanji', furigana: true, autoplay: true }, 'settings'); t.oncomplete = r; }; })); await p.reload();
+  await p.clock.install({ time: Date.now() + 86400e3 }); await p.goto(url); await p.evaluate(() => new Promise(r => { indexedDB.open('japanese-cards').onsuccess = e => { const t = e.target.result.transaction('kv', 'readwrite'); t.objectStore('kv').put({ unlocked: 5, focus: 'kanji', furigana: true, autoplay: true, check: false }, 'settings'); t.oncomplete = r; }; })); await p.reload();
   await p.getByRole('button', { name: 'Start', exact: true }).click(); const seen = {};
   for (let i = 0; i < 60 && !(seen.Kanji && seen.Vocabulary); i++) { const t = (await p.locator('.tag').innerText()).split(',')[0]; await tap('Show answer');
     if (t !== 'Katakana' && !seen[t]) { seen[t] = 1; await shot(`${t}-open`); await p.setViewportSize(CLOSED); await shot(`${t}-closed`);
